@@ -1,0 +1,994 @@
+import React, { useState, useEffect, useRef, useMemo } from "react";
+import {
+  ShoppingCart, Lock, Plus, TrendingUp, AlertTriangle, MessageCircle,
+  Crown, Download, ArrowLeft, Check, X, Trash2, Send, Package, Users,
+  BarChart3, Star, ImagePlus
+} from "lucide-react";
+import {
+  BarChart, Bar, XAxis, YAxis, ResponsiveContainer, Tooltip, CartesianGrid
+} from "recharts";
+
+/* ------------------------------------------------------------------ */
+/* DATOS DE PAÍSES — cada uno con su color de identidad propio         */
+/* ------------------------------------------------------------------ */
+const COUNTRIES = [
+  { code: "CO", name: "Colombia", flag: "🇨🇴", color: "#E8B923", dark: "#7a5e0f", greeting: "¡Hola, Parce! Bienvenido a tu tierra, donde todo es barato y el sabor no tiene distancia." },
+  { code: "MX", name: "México", flag: "🇲🇽", color: "#1F8A4C", dark: "#0d3d21", greeting: "¡Hola, Amigo! Bienvenido a tu casa, aquí encuentras el sabor que extrañas." },
+  { code: "PE", name: "Perú", flag: "🇵🇪", color: "#D1293D", dark: "#5c1119", greeting: "¡Hola, Causa! Bienvenido, aquí está tu Perú de siempre." },
+  { code: "AR", name: "Argentina", flag: "🇦🇷", color: "#5B9BD5", dark: "#20415c", greeting: "¡Hola, Che! Bienvenido, el mate y el asado te esperan." },
+  { code: "VE", name: "Venezuela", flag: "🇻🇪", color: "#D6A419", dark: "#5c440b", greeting: "¡Hola, Pana! Bienvenido a tu Venezuela querida." },
+  { code: "EC", name: "Ecuador", flag: "🇪🇨", color: "#E0C22B", dark: "#5c4f0d", greeting: "¡Hola, Ñaño! Bienvenido a tu tierra." },
+  { code: "CL", name: "Chile", flag: "🇨🇱", color: "#3B5FA8", dark: "#182746", greeting: "¡Hola, Weón! Bienvenido, tu Chile te espera." },
+  { code: "BO", name: "Bolivia", flag: "🇧🇴", color: "#2E7D32", dark: "#123016", greeting: "¡Hola, Wawa! Bienvenido a tu Bolivia querida." },
+  { code: "PY", name: "Paraguay", flag: "🇵🇾", color: "#8E44AD", dark: "#3b1f4d", greeting: "¡Hola, Ne Karai! Bienvenido a tu Paraguay." },
+  { code: "UY", name: "Uruguay", flag: "🇺🇾", color: "#F2C230", dark: "#6b4f0d", greeting: "¡Hola, Botija! Bienvenido a tu Uruguay." },
+  { code: "BR", name: "Brasil", flag: "🇧🇷", color: "#F1C40F", dark: "#7d6608", greeting: "¡Olá, Amigo! Bem-vindo à sua terra." },
+  { code: "PA", name: "Panamá", flag: "🇵🇦", color: "#E74C3C", dark: "#6b1f14", greeting: "¡Hola, Mi Pana! Bienvenido a tu Panamá." },
+  { code: "CR", name: "Costa Rica", flag: "🇨🇷", color: "#2ECC71", dark: "#145a32", greeting: "¡Hola, Mae! Bienvenido a tu Costa Rica." },
+  { code: "NI", name: "Nicaragua", flag: "🇳🇮", color: "#5DADE2", dark: "#1b4f72", greeting: "¡Hola, Nica! Bienvenido a tu Nicaragua." },
+  { code: "DO", name: "Rep. Dominicana", flag: "🇩🇴", color: "#2B4C8C", dark: "#131f3a", greeting: "¡Hola, Tíguere! Bienvenido a tu isla." },
+  { code: "PR", name: "Puerto Rico", flag: "🇵🇷", color: "#E91E63", dark: "#6b0f2a", greeting: "¡Hola, Boricua! Bienvenido a tu isla del encanto." },
+  { code: "CU", name: "Cuba", flag: "🇨🇺", color: "#C0392B", dark: "#511711", greeting: "¡Hola, Asere! Bienvenido a tu Cuba." },
+  { code: "SV", name: "El Salvador", flag: "🇸🇻", color: "#3E6FBF", dark: "#182a4a", greeting: "¡Hola, Cheley! Bienvenido a tu pulgarcito." },
+  { code: "GT", name: "Guatemala", flag: "🇬🇹", color: "#4E9BD6", dark: "#1f3d55", greeting: "¡Hola, Chapín! Bienvenido a tu tierra maya." },
+  { code: "HN", name: "Honduras", flag: "🇭🇳", color: "#3E8BC9", dark: "#193752", greeting: "¡Hola, Catracho! Bienvenido a casa." },
+];
+
+const WOOD = "linear-gradient(160deg,#5b3a26 0%,#3d2317 55%,#2a180f 100%)";
+const GOLD = "#d4af5a";
+const SELLER_PASSWORD = "1987";
+
+const CATEGORIES = [
+  { key: "dulce", label: "Dulces", icon: "🍬" },
+  { key: "bebida", label: "Bebidas", icon: "🥤" },
+  { key: "comida", label: "Comida de casa", icon: "🍲" },
+  { key: "embutido", label: "Embutidos", icon: "🥓" },
+  { key: "otro", label: "Otro", icon: "🛒" },
+];
+function catInfo(key) { return CATEGORIES.find((c) => c.key === key) || CATEGORIES[4]; }
+
+/* ------------------------------------------------------------------ */
+/* STORAGE HELPERS                                                     */
+/* ------------------------------------------------------------------ */
+async function loadShared(key, fallback) {
+  try {
+    const r = await window.storage.get(key, true);
+    return r ? JSON.parse(r.value) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+async function saveShared(key, value) {
+  try {
+    await window.storage.set(key, JSON.stringify(value), true);
+  } catch (e) {
+    console.error("storage error", e);
+  }
+}
+
+function fmtCAD(n) {
+  return new Intl.NumberFormat("es-CA", { style: "currency", currency: "CAD" }).format(n || 0);
+}
+
+/* ------------------------------------------------------------------ */
+/* SPLASH                                                              */
+/* ------------------------------------------------------------------ */
+const SHELF_ITEMS = [
+  { label: "Harina P.A.N.", icon: "🌽", tint: "#e0c66b" },
+  { label: "Dulce de Leche", icon: "🍯", tint: "#c98a3a" },
+  { label: "Café", icon: "☕", tint: "#6f4a2b" },
+  { label: "Salsas", icon: "🌶️", tint: "#b5432c" },
+];
+
+function ShelfItem({ item, index }) {
+  return (
+    <div className="hidden sm:flex flex-col items-center" style={{ animation: `floatY 4.5s ease-in-out ${index * 0.4}s infinite` }}>
+      <div className="w-16 h-20 md:w-20 md:h-24 rounded-md mb-1 flex items-center justify-center text-3xl relative"
+        style={{
+          background: `linear-gradient(155deg, ${item.tint}, #2a180f)`,
+          border: `1px solid rgba(212,175,90,0.55)`,
+          boxShadow: "0 10px 18px rgba(0,0,0,0.55), inset 0 1px 0 rgba(255,255,255,0.15)",
+        }}>
+        <span style={{ filter: "drop-shadow(0 2px 3px rgba(0,0,0,0.5))" }}>{item.icon}</span>
+        <span className="absolute -top-1 left-1 right-1 h-1 rounded-full" style={{ background: "rgba(255,255,255,0.18)" }} />
+      </div>
+      <span className="text-[10px] text-amber-100/80 tracking-wide font-medium">{item.label}</span>
+      {/* tabla de madera del estante */}
+      <div className="w-20 h-1.5 mt-1 rounded-sm" style={{ background: "linear-gradient(90deg,#6b4527,#4a2c17,#6b4527)", boxShadow: "0 3px 6px rgba(0,0,0,0.5)" }} />
+    </div>
+  );
+}
+
+function Splash({ onDone }) {
+  const [phase, setPhase] = useState("idle"); // idle -> launching -> closing
+  const dust = useMemo(() => Array.from({ length: 16 }, (_, i) => ({
+    left: `${(i * 37) % 100}%`,
+    delay: `${(i * 0.6) % 6}s`,
+    dur: `${6 + (i % 5)}s`,
+    size: 2 + (i % 3),
+  })), []);
+
+  function trigger() {
+    if (phase !== "idle") return;
+    setPhase("launching");
+    setTimeout(() => setPhase("closing"), 1500);
+    setTimeout(() => onDone(), 2500);
+  }
+
+  return (
+    <div style={{ background: WOOD }} className="relative w-full h-full min-h-screen overflow-hidden flex items-center justify-center">
+      <style>{`
+        @keyframes floatY { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
+        @keyframes drift { 0% { transform: translateY(0) translateX(0); opacity:0; } 10% { opacity:0.7; } 90% { opacity:0.5; } 100% { transform: translateY(-110vh) translateX(20px); opacity:0; } }
+        @keyframes pulseRing { 0% { transform: scale(0.9); opacity:0.55; } 100% { transform: scale(1.6); opacity:0; } }
+      `}</style>
+
+      {/* textura de veta de madera */}
+      <div className="absolute inset-0 opacity-25"
+        style={{ backgroundImage: "repeating-linear-gradient(90deg, rgba(212,175,90,0.08) 0px, rgba(212,175,90,0.08) 2px, transparent 2px, transparent 40px)" }} />
+      {/* viñeta de luz */}
+      <div className="absolute inset-0" style={{ background: "radial-gradient(ellipse at 50% 38%, rgba(255,214,140,0.14), transparent 60%), radial-gradient(ellipse at 50% 100%, rgba(0,0,0,0.55), transparent 55%)" }} />
+      {/* polvo dorado ambiental */}
+      {dust.map((d, i) => (
+        <span key={i} className="absolute bottom-0 rounded-full pointer-events-none"
+          style={{ left: d.left, width: d.size, height: d.size, background: "rgba(212,175,90,0.55)", animation: `drift ${d.dur} linear ${d.delay} infinite` }} />
+      ))}
+
+      {/* letrero colgante superior */}
+      <div className="absolute top-4 left-1/2 -translate-x-1/2 flex flex-col items-center z-10 opacity-90">
+        <div className="w-px h-4" style={{ background: "rgba(212,175,90,0.5)" }} />
+        <div className="px-4 py-1.5 rounded-sm text-[11px] tracking-[0.25em] font-semibold uppercase"
+          style={{ color: GOLD, border: `1px solid rgba(212,175,90,0.55)`, background: "rgba(0,0,0,0.25)" }}>
+          Mercadito Digital
+        </div>
+      </div>
+
+      {/* estantería simulada con veta y sombra */}
+      <div className="absolute top-16 left-0 right-0 flex justify-center gap-6 sm:gap-10 px-8 opacity-90">
+        {SHELF_ITEMS.map((item, i) => <ShelfItem key={item.label} item={item} index={i} />)}
+      </div>
+
+      {phase !== "closing" && (
+        <div className="flex flex-col items-center gap-6 z-10">
+          <button
+            onClick={trigger}
+            className="relative flex items-center justify-center"
+            aria-label="Toque el carrito para empezar"
+          >
+            {phase === "idle" && (
+              <>
+                <span className="absolute w-28 h-28 rounded-full border" style={{ borderColor: "rgba(212,175,90,0.55)", animation: "pulseRing 2.2s ease-out infinite" }} />
+                <span className="absolute w-28 h-28 rounded-full border" style={{ borderColor: "rgba(212,175,90,0.4)", animation: "pulseRing 2.2s ease-out 1.1s infinite" }} />
+              </>
+            )}
+            <span
+              className={`relative text-7xl transition-transform duration-[1200ms] ease-in ${phase === "launching" ? "translate-x-[140vw] scale-90" : "animate-pulse"}`}
+              style={{ filter: "drop-shadow(0 0 30px rgba(212,175,90,0.85)) drop-shadow(0 10px 12px rgba(0,0,0,0.5))" }}
+            >
+              🛒
+              {phase === "launching" && (
+                <span className="absolute top-1/2 -translate-y-1/2 right-full flex gap-1 pr-2 whitespace-nowrap">
+                  {COUNTRIES.slice(0, 8).map((c, i) => (
+                    <span key={c.code} className="text-3xl animate-bounce" style={{ animationDelay: `${i * 60}ms` }}>{c.flag}</span>
+                  ))}
+                </span>
+              )}
+            </span>
+          </button>
+          {phase === "idle" && (
+            <div className="flex flex-col items-center gap-2">
+              <div className="w-10 h-px" style={{ background: "rgba(212,175,90,0.6)" }} />
+              <p className="text-amber-100 tracking-[0.3em] text-xs sm:text-sm uppercase font-medium" style={{ fontFamily: "Georgia, serif" }}>
+                Toque el carrito para empezar
+              </p>
+            </div>
+          )}
+        </div>
+      )}
+
+      {phase === "closing" && (
+        <div className="flex flex-col items-center gap-3 z-10 px-6">
+          <div className="w-14 h-px" style={{ background: GOLD }} />
+          <h1 className="text-3xl sm:text-5xl text-center font-bold tracking-tight"
+            style={{ color: GOLD, fontFamily: "Georgia, serif", textShadow: "0 4px 24px rgba(0,0,0,0.5)" }}>
+            ¡BIENVENIDO A TU<br />MERCADITO DIGITAL!
+          </h1>
+          <div className="w-14 h-px" style={{ background: GOLD }} />
+        </div>
+      )}
+
+      {/* sombra de piso */}
+      <div className="absolute bottom-0 left-0 right-0 h-24" style={{ background: "linear-gradient(to top, rgba(0,0,0,0.5), transparent)" }} />
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* ROLE SWITCHER                                                       */
+/* ------------------------------------------------------------------ */
+function RoleSwitcher({ onPick }) {
+  return (
+    <div style={{ background: WOOD }} className="min-h-screen flex flex-col items-center justify-center gap-8 px-6">
+      <h2 className="text-2xl sm:text-3xl text-amber-50 font-bold text-center" style={{ fontFamily: "Georgia, serif" }}>
+        ¿Cómo quieres entrar hoy?
+      </h2>
+      <div className="grid sm:grid-cols-2 gap-6 w-full max-w-xl">
+        {[
+          { key: "buyer", title: "SOY COMPRADOR", desc: "Explora productos de tu país y pide lo que extrañas.", icon: "🛍️" },
+          { key: "seller", title: "SOY VENDEDOR", desc: "Administra tu inventario y tus ventas.", icon: "🔑" },
+        ].map((o) => (
+          <button
+            key={o.key}
+            onClick={() => onPick(o.key)}
+            className="rounded-2xl p-8 flex flex-col items-center gap-3 transition-transform hover:scale-[1.03] active:scale-95"
+            style={{
+              background: "linear-gradient(160deg,#6b4527,#3d2317)",
+              border: `2px solid ${GOLD}`,
+              boxShadow: "0 12px 30px rgba(0,0,0,0.45)",
+            }}
+          >
+            <span className="text-5xl">{o.icon}</span>
+            <span className="text-lg font-bold tracking-wide" style={{ color: GOLD }}>{o.title}</span>
+            <span className="text-amber-100/80 text-sm text-center">{o.desc}</span>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* BANDEROTECA                                                         */
+/* ------------------------------------------------------------------ */
+function Banderoteca({ onSelect, onBack, title, onOpenChat, products }) {
+  const dust = useMemo(() => Array.from({ length: 14 }, (_, i) => ({
+    left: `${(i * 41) % 100}%`,
+    delay: `${(i * 0.7) % 7}s`,
+    dur: `${7 + (i % 5)}s`,
+    size: 2 + (i % 3),
+  })), []);
+
+  return (
+    <div style={{ background: WOOD }} className="relative min-h-screen px-4 sm:px-8 py-8 overflow-hidden">
+      <style>{`
+        @keyframes driftUp { 0% { transform: translateY(0); opacity:0; } 10% { opacity:0.6; } 90% { opacity:0.4; } 100% { transform: translateY(-100vh); opacity:0; } }
+      `}</style>
+      {/* textura de veta de madera + viñeta, coherente con la pantalla de entrada */}
+      <div className="absolute inset-0 opacity-20 pointer-events-none"
+        style={{ backgroundImage: "repeating-linear-gradient(90deg, rgba(212,175,90,0.08) 0px, rgba(212,175,90,0.08) 2px, transparent 2px, transparent 40px)" }} />
+      <div className="absolute inset-0 pointer-events-none" style={{ background: "radial-gradient(ellipse at 50% 0%, rgba(255,214,140,0.12), transparent 55%)" }} />
+      {dust.map((d, i) => (
+        <span key={i} className="absolute bottom-0 rounded-full pointer-events-none"
+          style={{ left: d.left, width: d.size, height: d.size, background: "rgba(212,175,90,0.5)", animation: `driftUp ${d.dur} linear ${d.delay} infinite` }} />
+      ))}
+
+      <div className="relative flex items-center justify-between gap-3 mb-6">
+        <button onClick={onBack} className="text-amber-100 flex items-center gap-1 text-sm"><ArrowLeft size={18} /> Volver</button>
+        {onOpenChat && (
+          <button onClick={onOpenChat} className="flex items-center gap-1 text-sm px-3 py-1.5 rounded-full"
+            style={{ color: GOLD, border: `1px solid ${GOLD}` }}>
+            <MessageCircle size={16} /> Hablar con el vendedor
+          </button>
+        )}
+      </div>
+
+      <div className="relative flex flex-col items-center gap-2 mb-8">
+        <span className="text-4xl">🌎</span>
+        <h2 className="text-2xl sm:text-3xl text-amber-50 font-bold text-center" style={{ fontFamily: "Georgia, serif" }}>{title}</h2>
+        <div className="w-14 h-px" style={{ background: GOLD }} />
+        <p className="text-amber-100/70 text-sm text-center max-w-md">{COUNTRIES.length} países te esperan. Toca tu bandera para ver lo que tu vendedor tiene para ti.</p>
+      </div>
+
+      <div className="relative grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-6 max-w-5xl mx-auto">
+        {COUNTRIES.map((c) => {
+          const count = products?.[c.code]?.length || 0;
+          return (
+            <button
+              key={c.code}
+              onClick={() => onSelect(c)}
+              className="relative rounded-2xl aspect-square flex flex-col items-center justify-center gap-2 transition-transform hover:scale-105 active:scale-95 overflow-hidden"
+              style={{ background: `linear-gradient(160deg, ${c.color}, ${c.dark})`, boxShadow: "0 14px 28px rgba(0,0,0,0.45)", border: "2px solid rgba(255,255,255,0.28)" }}
+            >
+              <span className="absolute top-0 left-0 right-0 h-1/2 pointer-events-none" style={{ background: "linear-gradient(to bottom, rgba(255,255,255,0.18), transparent)" }} />
+              <span className="text-7xl sm:text-8xl drop-shadow-lg relative">{c.flag}</span>
+              <span className="text-white font-bold text-sm sm:text-base text-center px-1 relative">{c.name}</span>
+              <span className="text-[10px] font-medium px-2 py-0.5 rounded-full relative"
+                style={{ background: "rgba(0,0,0,0.28)", color: count > 0 ? "#fff" : "rgba(255,255,255,0.65)" }}>
+                {count > 0 ? `${count} producto${count === 1 ? "" : "s"}` : "Próximamente"}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* COUNTRY WELCOME (transición gigante)                                */
+/* ------------------------------------------------------------------ */
+function CountryWelcome({ country, onContinue }) {
+  return (
+    <div className="min-h-screen flex flex-col items-center justify-center gap-8 px-6 text-center"
+      style={{ background: `linear-gradient(160deg, ${country.color}, ${country.dark})` }}>
+      <span className="text-[8rem] sm:text-[11rem] leading-none drop-shadow-2xl">{country.flag}</span>
+      <p className="text-white text-xl sm:text-2xl font-semibold max-w-lg" style={{ fontFamily: "Georgia, serif", textShadow: "0 2px 10px rgba(0,0,0,0.4)" }}>
+        {country.greeting}
+      </p>
+      <button onClick={onContinue}
+        className="px-8 py-3 rounded-full font-bold tracking-wide"
+        style={{ background: GOLD, color: "#3d2317" }}>
+        Ver productos
+      </button>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* CATALOG                                                             */
+/* ------------------------------------------------------------------ */
+function Catalog({ country, products, cartCount, onBack, onOpenCart, onAddToCart, onOpenChat }) {
+  const [pending, setPending] = useState(null);
+  const list = products[country.code] || [];
+
+  return (
+    <div className="min-h-screen bg-[#f5efe0] pb-24">
+      <div className="sticky top-0 z-20 flex items-center justify-between px-4 py-3 shadow-md"
+        style={{ background: country.color }}>
+        <button onClick={onBack} className="text-white flex items-center gap-1"><ArrowLeft size={20} /></button>
+        <h2 className="text-white font-bold text-lg flex items-center gap-2">{country.flag} {country.name}</h2>
+        <div className="flex items-center gap-4">
+          <button onClick={onOpenChat} className="text-white" aria-label="Hablar con el vendedor">
+            <MessageCircle size={22} />
+          </button>
+          <button onClick={onOpenCart} className="relative text-white">
+            <ShoppingCart size={24} />
+            {cartCount > 0 && (
+              <span className="absolute -top-2 -right-2 bg-[#d4af5a] text-[#3d2317] text-xs font-bold rounded-full w-5 h-5 flex items-center justify-center">{cartCount}</span>
+            )}
+          </button>
+        </div>
+      </div>
+
+      {list.length === 0 ? (
+        <div className="flex flex-col items-center justify-center gap-3 py-24 px-6 text-center">
+          <Package size={48} className="text-[#8a6a34]" />
+          <p className="text-[#5b3a26] font-semibold">Aún no hay productos de {country.name}.</p>
+          <p className="text-[#8a6a34] text-sm">El vendedor todavía no ha agregado artículos para esta bandera. Vuelve pronto.</p>
+        </div>
+      ) : (
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 px-4 py-6 max-w-3xl mx-auto">
+          {list.map((p) => (
+            <button key={p.id} onClick={() => setPending(p)}
+              className="bg-white rounded-xl shadow-md overflow-hidden text-left flex flex-col hover:shadow-lg transition-shadow">
+              <div className="px-3 pt-3">
+                <p className="font-bold text-[#3d2317] text-sm leading-tight">{p.name}</p>
+              </div>
+              <div className="flex-1 flex items-center justify-center p-3">
+                {p.image ? (
+                  <img src={p.image} alt={p.name} className="w-full h-24 object-cover rounded-lg" />
+                ) : (
+                  <div className="w-full h-24 rounded-lg flex items-center justify-center text-3xl" style={{ background: "#f0e6d2" }}>📦</div>
+                )}
+              </div>
+              <div className="px-3 pb-3">
+                <p className="font-bold" style={{ color: country.color }}>{fmtCAD(p.price)}</p>
+                {p.stock < 3 && <p className="text-xs text-red-500">Últimas unidades</p>}
+              </div>
+            </button>
+          ))}
+        </div>
+      )}
+
+      {pending && (
+        <div className="fixed inset-0 bg-black/50 flex items-end sm:items-center justify-center z-30 px-4">
+          <div className="bg-white rounded-2xl p-6 w-full max-w-sm">
+            <p className="font-bold text-[#3d2317] mb-1">{pending.name}</p>
+            <p className="text-[#8a6a34] text-sm mb-4">{fmtCAD(pending.price)}</p>
+            <p className="mb-4 text-[#3d2317]">¿Añadir al carrito?</p>
+            <div className="flex gap-3">
+              <button onClick={() => { onAddToCart(pending, country); setPending(null); }}
+                className="flex-1 py-3 rounded-full font-bold text-white flex items-center justify-center gap-1" style={{ background: country.color }}>
+                <Check size={18} /> Sí
+              </button>
+              <button onClick={() => setPending(null)}
+                className="flex-1 py-3 rounded-full font-bold border-2 flex items-center justify-center gap-1" style={{ borderColor: country.color, color: country.color }}>
+                <X size={18} /> No
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* CART / CHECKOUT                                                     */
+/* ------------------------------------------------------------------ */
+function CartPanel({ cart, onClose, onRemove, onCheckout }) {
+  const total = cart.reduce((s, i) => s + i.price * i.qty, 0);
+  return (
+    <div className="fixed inset-0 bg-black/50 z-30 flex justify-end">
+      <div className="bg-white w-full max-w-sm h-full flex flex-col">
+        <div className="flex items-center justify-between p-4 border-b">
+          <h3 className="font-bold text-[#3d2317] text-lg">Tu carrito</h3>
+          <button onClick={onClose}><X /></button>
+        </div>
+        <div className="flex-1 overflow-y-auto p-4 space-y-3">
+          {cart.length === 0 && <p className="text-[#8a6a34] text-sm">Tu carrito está vacío.</p>}
+          {cart.map((i, idx) => (
+            <div key={idx} className="flex justify-between items-center border-b pb-2">
+              <div>
+                <p className="font-semibold text-sm text-[#3d2317]">{i.flag} {i.name}</p>
+                <p className="text-xs text-[#8a6a34]">{i.qty} × {fmtCAD(i.price)}</p>
+              </div>
+              <button onClick={() => onRemove(idx)}><Trash2 size={18} className="text-red-400" /></button>
+            </div>
+          ))}
+        </div>
+        <div className="p-4 border-t">
+          <div className="flex justify-between font-bold text-[#3d2317] mb-3">
+            <span>Total</span><span>{fmtCAD(total)}</span>
+          </div>
+          <button disabled={cart.length === 0} onClick={onCheckout}
+            className="w-full py-3 rounded-full font-bold text-white disabled:opacity-40" style={{ background: "#3d2317" }}>
+            Finalizar pedido
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function CheckoutForm({ cart, onCancel, onSubmit }) {
+  const [form, setForm] = useState({ nombre: "", apellido: "", direccion: "", detalle: "", telefono: "" });
+  const total = cart.reduce((s, i) => s + i.price * i.qty, 0);
+  const valid = form.nombre && form.apellido && form.direccion && form.telefono;
+
+  return (
+    <div className="fixed inset-0 bg-black/50 z-40 flex items-center justify-center px-4">
+      <div className="bg-white rounded-2xl w-full max-w-md p-6 max-h-[90vh] overflow-y-auto">
+        <h3 className="font-bold text-[#3d2317] text-lg mb-1">Datos de entrega</h3>
+        <p className="text-xs text-[#8a6a34] mb-4">Sin pago en línea. Coordinarás el pago (Interac / efectivo) por chat con el vendedor.</p>
+        <div className="space-y-3">
+          <input placeholder="Nombre" value={form.nombre} onChange={(e) => setForm({ ...form, nombre: e.target.value })} className="w-full border rounded-lg px-3 py-2 text-sm" />
+          <input placeholder="Apellido" value={form.apellido} onChange={(e) => setForm({ ...form, apellido: e.target.value })} className="w-full border rounded-lg px-3 py-2 text-sm" />
+          <input placeholder="Dirección de entrega completa" value={form.direccion} onChange={(e) => setForm({ ...form, direccion: e.target.value })} className="w-full border rounded-lg px-3 py-2 text-sm" />
+          <textarea placeholder="Descripción de la vivienda / indicaciones (color de fachada, apto, ruta rural, etc.)" value={form.detalle} onChange={(e) => setForm({ ...form, detalle: e.target.value })} className="w-full border rounded-lg px-3 py-2 text-sm h-20" />
+          <input placeholder="Teléfono celular" value={form.telefono} onChange={(e) => setForm({ ...form, telefono: e.target.value })} className="w-full border rounded-lg px-3 py-2 text-sm" />
+        </div>
+        <div className="flex justify-between font-bold text-[#3d2317] my-4">
+          <span>Total</span><span>{fmtCAD(total)}</span>
+        </div>
+        <div className="flex gap-3">
+          <button onClick={onCancel} className="flex-1 py-3 rounded-full border-2 border-[#3d2317] text-[#3d2317] font-bold">Cancelar</button>
+          <button disabled={!valid} onClick={() => onSubmit(form)} className="flex-1 py-3 rounded-full text-white font-bold disabled:opacity-40" style={{ background: "#3d2317" }}>
+            Enviar pedido
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* CHAT + RESUMEN PDF                                                  */
+/* ------------------------------------------------------------------ */
+function ChatView({ title, messages, onSend, onBack, role }) {
+  const [text, setText] = useState("");
+  const bottomRef = useRef(null);
+  useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: "smooth" }); }, [messages]);
+
+  return (
+    <div className="min-h-screen flex flex-col bg-[#f5efe0]">
+      <div className="flex items-center gap-3 px-4 py-3 text-white" style={{ background: "#3d2317" }}>
+        <button onClick={onBack}><ArrowLeft /></button>
+        <MessageCircle size={20} />
+        <span className="font-bold">{title}</span>
+      </div>
+      <div className="flex-1 overflow-y-auto p-4 space-y-3">
+        {messages.length === 0 && (
+          <p className="text-center text-xs text-[#8a6a34] mt-8">Escribe tu primer mensaje para iniciar la conversación.</p>
+        )}
+        {messages.map((m, i) => (
+          m.system ? (
+            <div key={i} className="bg-white border-2 rounded-xl p-4 mx-auto max-w-sm" style={{ borderColor: GOLD }}>
+              <p className="text-xs font-bold text-[#8a6a34] mb-2 flex items-center gap-1"><Download size={14} /> Resumen del pedido (PDF)</p>
+              <p className="font-bold text-[#3d2317] text-sm">{m.order.buyer.nombre} {m.order.buyer.apellido}</p>
+              <p className="text-xs text-[#5b3a26]">{m.order.buyer.direccion}</p>
+              {m.order.buyer.detalle && <p className="text-xs text-[#5b3a26] italic">{m.order.buyer.detalle}</p>}
+              <p className="text-xs text-[#5b3a26]">Tel: {m.order.buyer.telefono}</p>
+              <div className="my-2 border-t pt-2 space-y-1">
+                {m.order.items.map((it, idx) => (
+                  <p key={idx} className="text-xs text-[#3d2317] flex justify-between"><span>{it.qty}× {it.name}</span><span>{fmtCAD(it.price * it.qty)}</span></p>
+                ))}
+              </div>
+              <p className="font-bold text-right text-[#3d2317]">Total: {fmtCAD(m.order.total)}</p>
+              <button onClick={() => window.print()} className="mt-3 w-full py-2 rounded-full text-xs font-bold text-white flex items-center justify-center gap-1" style={{ background: "#3d2317" }}>
+                <Download size={14} /> Descargar / imprimir PDF
+              </button>
+            </div>
+          ) : (
+            <div key={i} className={`max-w-[75%] px-4 py-2 rounded-2xl text-sm ${m.sender === role ? "ml-auto text-white" : "bg-white text-[#3d2317]"}`}
+              style={m.sender === role ? { background: "#3d2317" } : {}}>
+              {m.text}
+            </div>
+          )
+        ))}
+        <div ref={bottomRef} />
+      </div>
+      <div className="p-3 flex gap-2 border-t bg-white">
+        <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Escribe un mensaje..."
+          className="flex-1 border rounded-full px-4 py-2 text-sm" onKeyDown={(e) => { if (e.key === "Enter" && text.trim()) { onSend(text); setText(""); } }} />
+        <button onClick={() => { if (text.trim()) { onSend(text); setText(""); } }} className="w-10 h-10 rounded-full text-white flex items-center justify-center" style={{ background: "#3d2317" }}>
+          <Send size={16} />
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* SELLER LOGIN                                                        */
+/* ------------------------------------------------------------------ */
+function SellerLogin({ onSuccess, onBack }) {
+  const [pin, setPin] = useState("");
+  const [error, setError] = useState(false);
+
+  function submit() {
+    if (pin === SELLER_PASSWORD) onSuccess();
+    else { setError(true); setPin(""); }
+  }
+
+  return (
+    <div style={{ background: WOOD }} className="min-h-screen flex flex-col items-center justify-center gap-5 px-6">
+      <button onClick={onBack} className="absolute top-6 left-6 text-amber-100 flex items-center gap-1 text-sm"><ArrowLeft size={18} /> Volver</button>
+      <Lock size={40} style={{ color: GOLD }} />
+      <h2 className="text-amber-50 font-bold text-xl">Acceso de Vendedor</h2>
+      <input
+        type="password" inputMode="numeric" maxLength={4} value={pin}
+        onChange={(e) => { setPin(e.target.value.replace(/\D/g, "")); setError(false); }}
+        onKeyDown={(e) => e.key === "Enter" && submit()}
+        placeholder="••••"
+        className="text-center text-2xl tracking-[0.5em] w-40 py-3 rounded-xl border-2 outline-none"
+        style={{ borderColor: GOLD, background: "#2a180f", color: GOLD }}
+      />
+      {error && <p className="text-red-400 text-sm">Contraseña incorrecta</p>}
+      <button onClick={submit} className="px-8 py-3 rounded-full font-bold" style={{ background: GOLD, color: "#3d2317" }}>Entrar</button>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* SELLER DASHBOARD                                                    */
+/* ------------------------------------------------------------------ */
+function ProductForm({ country, onAdd, onClose }) {
+  const [name, setName] = useState("");
+  const [desc, setDesc] = useState("");
+  const [price, setPrice] = useState("");
+  const [stock, setStock] = useState("");
+  const [image, setImage] = useState(null);
+  const [category, setCategory] = useState("dulce");
+
+  function handleFile(e) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => setImage(reader.result);
+    reader.readAsDataURL(file);
+  }
+
+  const valid = name && price && stock;
+
+  return (
+    <div className="fixed inset-0 bg-black/50 z-40 flex items-center justify-center px-4">
+      <div className="bg-white rounded-2xl w-full max-w-md p-6 max-h-[90vh] overflow-y-auto">
+        <h3 className="font-bold text-[#3d2317] mb-4">Añadir producto — {country.flag} {country.name}</h3>
+        <label className="flex flex-col items-center justify-center border-2 border-dashed rounded-xl h-28 mb-3 cursor-pointer text-[#8a6a34] text-sm gap-1">
+          {image ? <img src={image} className="h-full object-cover rounded-xl" /> : <><ImagePlus size={22} /> Foto (cámara o galería)</>}
+          <input type="file" accept="image/*" className="hidden" onChange={handleFile} />
+        </label>
+        <div className="space-y-3">
+          <input placeholder="Nombre comercial" value={name} onChange={(e) => setName(e.target.value)} className="w-full border rounded-lg px-3 py-2 text-sm" />
+          <textarea placeholder="Descripción y detalles" value={desc} onChange={(e) => setDesc(e.target.value)} className="w-full border rounded-lg px-3 py-2 text-sm h-16" />
+          <div>
+            <p className="text-xs font-semibold text-[#8a6a34] mb-1.5">¿Qué tipo de producto es?</p>
+            <div className="flex flex-wrap gap-2">
+              {CATEGORIES.map((c) => (
+                <button key={c.key} type="button" onClick={() => setCategory(c.key)}
+                  className={`px-3 py-1.5 rounded-full text-xs font-semibold border-2 flex items-center gap-1 ${category === c.key ? "text-white" : "text-[#3d2317]"}`}
+                  style={category === c.key ? { background: "#3d2317", borderColor: "#3d2317" } : { borderColor: "#e0d5bb" }}>
+                  <span>{c.icon}</span> {c.label}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="flex gap-3">
+            <input placeholder="Precio CAD" type="number" value={price} onChange={(e) => setPrice(e.target.value)} className="w-full border rounded-lg px-3 py-2 text-sm" />
+            <input placeholder="Stock" type="number" value={stock} onChange={(e) => setStock(e.target.value)} className="w-full border rounded-lg px-3 py-2 text-sm" />
+          </div>
+        </div>
+        <div className="flex gap-3 mt-5">
+          <button onClick={onClose} className="flex-1 py-3 rounded-full border-2 border-[#3d2317] text-[#3d2317] font-bold">Cancelar</button>
+          <button disabled={!valid} onClick={() => onAdd({ id: crypto.randomUUID(), name, description: desc, price: Number(price), stock: Number(stock), image, category, createdAt: Date.now() })}
+            className="flex-1 py-3 rounded-full text-white font-bold disabled:opacity-40" style={{ background: "#3d2317" }}>Guardar</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function SellerDashboard({ products, setProducts, orders, chats, traffic, onLogout, onOpenChat }) {
+  const [tab, setTab] = useState("inventario");
+  const [activeCountry, setActiveCountry] = useState(null);
+  const [showForm, setShowForm] = useState(false);
+
+  const revenue = orders.reduce((s, o) => s + o.total, 0);
+  const monthly = useMemo(() => {
+    const months = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"];
+    const totals = months.map((m) => ({ mes: m, ventas: 0 }));
+    orders.forEach((o) => {
+      const d = new Date(o.timestamp);
+      totals[d.getMonth()].ventas += o.total;
+    });
+    return totals;
+  }, [orders]);
+
+  const banderometro = useMemo(() => {
+    const byCountry = {};
+    orders.forEach((o) => {
+      byCountry[o.countryCode] = byCountry[o.countryCode] || { revenue: 0, items: {} };
+      byCountry[o.countryCode].revenue += o.total;
+      o.items.forEach((it) => {
+        byCountry[o.countryCode].items[it.name] = (byCountry[o.countryCode].items[it.name] || 0) + it.qty;
+      });
+    });
+    return Object.entries(byCountry)
+      .map(([code, v]) => {
+        const country = COUNTRIES.find((c) => c.code === code);
+        const topProduct = Object.entries(v.items).sort((a, b) => b[1] - a[1])[0];
+        return { country, revenue: v.revenue, topProduct };
+      })
+      .sort((a, b) => b.revenue - a.revenue);
+  }, [orders]);
+
+  const lowStock = [];
+  Object.entries(products).forEach(([code, list]) => {
+    list.forEach((p) => { if (p.stock < 3) lowStock.push({ code, ...p }); });
+  });
+
+  function addProduct(p) {
+    const list = products[activeCountry.code] || [];
+    const updated = { ...products, [activeCountry.code]: [...list, p] };
+    setProducts(updated);
+    setShowForm(false);
+  }
+
+  return (
+    <div className="min-h-screen bg-[#f5efe0]">
+      <div className="flex items-center justify-between px-4 py-3 text-white" style={{ background: "#3d2317" }}>
+        <h2 className="font-bold flex items-center gap-2"><Lock size={18} /> Panel del Vendedor</h2>
+        <button onClick={onLogout} className="text-sm underline">Salir</button>
+      </div>
+
+      <div className="flex gap-1 px-4 pt-3 overflow-x-auto">
+        {[
+          { key: "inventario", label: "Inventario", icon: Package },
+          { key: "dashboard", label: "Analítica", icon: BarChart3 },
+          { key: "pedidos", label: "Pedidos", icon: Users },
+        ].map((t) => (
+          <button key={t.key} onClick={() => { setTab(t.key); setActiveCountry(null); }}
+            className={`flex items-center gap-1 px-4 py-2 rounded-full text-sm font-semibold whitespace-nowrap ${tab === t.key ? "text-white" : "text-[#3d2317] bg-white"}`}
+            style={tab === t.key ? { background: "#3d2317" } : {}}>
+            <t.icon size={16} /> {t.label}
+          </button>
+        ))}
+      </div>
+
+      {tab === "inventario" && !activeCountry && (
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 p-4 max-w-3xl mx-auto">
+          {COUNTRIES.map((c) => (
+            <button key={c.code} onClick={() => setActiveCountry(c)}
+              className="rounded-xl aspect-square flex flex-col items-center justify-center gap-1"
+              style={{ background: `linear-gradient(160deg, ${c.color}, ${c.dark})` }}>
+              <span className="text-4xl">{c.flag}</span>
+              <span className="text-white text-xs font-semibold">{c.name}</span>
+              <span className="text-white/80 text-[10px]">{(products[c.code] || []).length} productos</span>
+            </button>
+          ))}
+        </div>
+      )}
+
+      {tab === "inventario" && activeCountry && (
+        <div className="p-4 max-w-3xl mx-auto">
+          <button onClick={() => setActiveCountry(null)} className="text-[#3d2317] flex items-center gap-1 text-sm mb-4"><ArrowLeft size={16} /> Volver</button>
+          <h3 className="font-bold text-[#3d2317] mb-3">{activeCountry.flag} {activeCountry.name}</h3>
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 mb-4">
+            {(products[activeCountry.code] || []).map((p) => (
+              <div key={p.id} className="bg-white rounded-xl p-3 shadow">
+                {p.image && <img src={p.image} className="w-full h-20 object-cover rounded-lg mb-2" />}
+                <p className="font-semibold text-sm text-[#3d2317] flex items-center gap-1">{catInfo(p.category).icon} {p.name}</p>
+                <p className="text-xs text-[#8a6a34]">{fmtCAD(p.price)} · stock {p.stock}</p>
+                {p.stock < 3 && <p className="text-xs text-red-500 flex items-center gap-1"><AlertTriangle size={12} /> stock bajo</p>}
+              </div>
+            ))}
+            <button onClick={() => setShowForm(true)} className="border-2 border-dashed rounded-xl flex flex-col items-center justify-center gap-1 text-[#8a6a34] p-3" style={{ borderColor: activeCountry.color }}>
+              <Plus /> Añadir producto
+            </button>
+          </div>
+          {showForm && <ProductForm country={activeCountry} onAdd={addProduct} onClose={() => setShowForm(false)} />}
+        </div>
+      )}
+
+      {tab === "dashboard" && (
+        <div className="p-4 max-w-3xl mx-auto space-y-6">
+          <div className="grid grid-cols-2 gap-4">
+            <div className="bg-white rounded-xl p-4 shadow">
+              <p className="text-xs text-[#8a6a34]">Ingresos totales</p>
+              <p className="text-2xl font-bold text-[#3d2317]">{fmtCAD(revenue)}</p>
+            </div>
+            <div className="bg-white rounded-xl p-4 shadow">
+              <p className="text-xs text-[#8a6a34]">Tráfico (sesiones)</p>
+              <p className="text-2xl font-bold text-[#3d2317]">{traffic}</p>
+            </div>
+          </div>
+
+          <div className="bg-white rounded-xl p-4 shadow">
+            <p className="text-sm font-bold text-[#3d2317] mb-2 flex items-center gap-1"><TrendingUp size={16} /> Ventas por mes</p>
+            <ResponsiveContainer width="100%" height={180}>
+              <BarChart data={monthly}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#eee" />
+                <XAxis dataKey="mes" fontSize={11} />
+                <YAxis fontSize={11} />
+                <Tooltip formatter={(v) => fmtCAD(v)} />
+                <Bar dataKey="ventas" fill="#3d2317" radius={[4, 4, 0, 0]} />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+
+          <div className="bg-white rounded-xl p-4 shadow">
+            <p className="text-sm font-bold text-[#3d2317] mb-3 flex items-center gap-1"><Crown size={16} style={{ color: GOLD }} /> Banderómetro</p>
+            {banderometro.length === 0 && <p className="text-xs text-[#8a6a34]">Aún no hay ventas registradas.</p>}
+            {banderometro.map((b, i) => (
+              <div key={b.country.code} className="flex items-center justify-between py-2 border-b last:border-0">
+                <div className="flex items-center gap-2">
+                  <span className="text-2xl">{b.country.flag}</span>
+                  <div>
+                    <p className="text-sm font-semibold text-[#3d2317] flex items-center gap-1">{b.country.name} {i === 0 && <Crown size={14} style={{ color: GOLD }} />}</p>
+                    {b.topProduct && <p className="text-xs text-[#8a6a34] flex items-center gap-1"><Star size={11} /> {b.topProduct[0]} ({b.topProduct[1]} uds)</p>}
+                  </div>
+                </div>
+                <p className="font-bold text-[#3d2317]">{fmtCAD(b.revenue)}</p>
+              </div>
+            ))}
+          </div>
+
+          {lowStock.length > 0 && (
+            <div className="bg-red-50 border border-red-200 rounded-xl p-4">
+              <p className="text-sm font-bold text-red-600 mb-2 flex items-center gap-1"><AlertTriangle size={16} /> Alertas de stock bajo</p>
+              {lowStock.map((p) => (
+                <p key={p.id} className="text-xs text-red-500">{COUNTRIES.find(c => c.code === p.code)?.flag} {p.name} — quedan {p.stock}</p>
+              ))}
+            </div>
+          )}
+
+          <button onClick={() => window.print()} className="w-full py-3 rounded-full text-white font-bold flex items-center justify-center gap-2" style={{ background: "#3d2317" }}>
+            <Download size={16} /> Generar reporte fiscal en PDF
+          </button>
+        </div>
+      )}
+
+      {tab === "pedidos" && (
+        <div className="p-4 max-w-3xl mx-auto space-y-6">
+          <div>
+            <p className="text-sm font-bold text-[#3d2317] mb-2 flex items-center gap-1"><MessageCircle size={16} /> Conversaciones</p>
+            {Object.keys(chats || {}).length === 0 && <p className="text-sm text-[#8a6a34]">Aún no hay conversaciones.</p>}
+            <div className="space-y-3">
+              {Object.keys(chats || {}).map((buyerId) => {
+                const buyerOrders = orders.filter((o) => o.buyerId === buyerId);
+                const latestOrder = buyerOrders[buyerOrders.length - 1];
+                const thread = chats[buyerId] || [];
+                const lastMsg = thread[thread.length - 1];
+                return (
+                  <button key={buyerId} onClick={() => onOpenChat(buyerId)} className="w-full bg-white rounded-xl p-4 shadow flex items-center justify-between text-left">
+                    <div>
+                      <p className="font-semibold text-sm text-[#3d2317]">
+                        {latestOrder ? `${latestOrder.buyer.nombre} ${latestOrder.buyer.apellido}` : "Comprador"}
+                        {latestOrder && <span className="ml-1">{COUNTRIES.find(c => c.code === latestOrder.countryCode)?.flag}</span>}
+                      </p>
+                      <p className="text-xs text-[#8a6a34] truncate max-w-[220px]">
+                        {lastMsg ? (lastMsg.system ? "📄 Resumen de pedido enviado" : lastMsg.text) : "Sin mensajes"}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      {buyerOrders.length > 0 && <p className="font-bold text-[#3d2317]">{fmtCAD(buyerOrders.reduce((s, o) => s + o.total, 0))}</p>}
+                      <MessageCircle size={16} className="text-[#8a6a34]" />
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div>
+            <p className="text-sm font-bold text-[#3d2317] mb-2">Historial de pedidos</p>
+            {orders.length === 0 && <p className="text-sm text-[#8a6a34]">Aún no hay pedidos.</p>}
+            <div className="space-y-3">
+              {[...orders].reverse().map((o) => (
+                <button key={o.id} onClick={() => onOpenChat(o.buyerId)} className="w-full bg-white rounded-xl p-4 shadow flex items-center justify-between text-left">
+                  <div>
+                    <p className="font-semibold text-sm text-[#3d2317]">{o.buyer.nombre} {o.buyer.apellido} {COUNTRIES.find(c => c.code === o.countryCode)?.flag}</p>
+                    <p className="text-xs text-[#8a6a34]">{new Date(o.timestamp).toLocaleString("es-CA")}</p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <p className="font-bold text-[#3d2317]">{fmtCAD(o.total)}</p>
+                    <MessageCircle size={16} className="text-[#8a6a34]" />
+                  </div>
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* APP ROOT                                                            */
+/* ------------------------------------------------------------------ */
+export default function App() {
+  const [view, setView] = useState("splash");
+  const [country, setCountry] = useState(null);
+  const [cart, setCart] = useState([]);
+  const [showCart, setShowCart] = useState(false);
+  const [showCheckout, setShowCheckout] = useState(false);
+  const [products, setProducts] = useState({});
+  const [orders, setOrders] = useState([]);
+  const [chats, setChats] = useState({});
+  const [buyerId, setBuyerId] = useState(null);
+  const [activeChatId, setActiveChatId] = useState(null);
+  const [traffic, setTraffic] = useState(0);
+  const [chatRole, setChatRole] = useState("buyer");
+  const loaded = useRef(false);
+  const countedTraffic = useRef(false);
+
+  useEffect(() => {
+    (async () => {
+      // identidad persistente del comprador en este dispositivo (privada, no compartida)
+      let bId;
+      try {
+        const existing = await window.storage.get("mercadito:buyerId", false);
+        bId = existing ? existing.value : crypto.randomUUID();
+        if (!existing) await window.storage.set("mercadito:buyerId", bId, false);
+      } catch {
+        bId = crypto.randomUUID();
+      }
+      setBuyerId(bId);
+
+      const p = await loadShared("mercadito:products", {});
+      const o = await loadShared("mercadito:orders", []);
+      const c = await loadShared("mercadito:chats", {});
+      setProducts(p); setOrders(o); setChats(c);
+      loaded.current = true;
+      if (!countedTraffic.current) {
+        countedTraffic.current = true;
+        const t = await loadShared("mercadito:traffic", 0);
+        const nt = t + 1;
+        setTraffic(nt);
+        saveShared("mercadito:traffic", nt);
+      }
+    })();
+  }, []);
+
+  useEffect(() => { if (loaded.current) saveShared("mercadito:products", products); }, [products]);
+  useEffect(() => { if (loaded.current) saveShared("mercadito:orders", orders); }, [orders]);
+  useEffect(() => { if (loaded.current) saveShared("mercadito:chats", chats); }, [chats]);
+
+  function addToCart(product, c) {
+    setCart((prev) => {
+      const idx = prev.findIndex((i) => i.productId === product.id);
+      if (idx >= 0) {
+        const copy = [...prev];
+        copy[idx] = { ...copy[idx], qty: copy[idx].qty + 1 };
+        return copy;
+      }
+      return [...prev, { productId: product.id, name: product.name, price: product.price, qty: 1, countryCode: c.code, flag: c.flag }];
+    });
+  }
+
+  function submitOrder(form) {
+    const order = {
+      id: crypto.randomUUID(),
+      buyerId,
+      countryCode: country.code,
+      buyer: form,
+      items: cart.filter((i) => i.countryCode === country.code),
+      total: cart.filter((i) => i.countryCode === country.code).reduce((s, i) => s + i.price * i.qty, 0),
+      timestamp: Date.now(),
+    };
+    setOrders((prev) => [...prev, order]);
+    // el resumen del pedido llega como mensaje dentro del MISMO hilo de chat del comprador
+    setChats((prev) => ({ ...prev, [buyerId]: [...(prev[buyerId] || []), { system: true, order }] }));
+    // descontar stock
+    setProducts((prev) => {
+      const list = (prev[country.code] || []).map((p) => {
+        const found = order.items.find((i) => i.productId === p.id);
+        return found ? { ...p, stock: Math.max(0, p.stock - found.qty) } : p;
+      });
+      return { ...prev, [country.code]: list };
+    });
+    setCart((prev) => prev.filter((i) => i.countryCode !== country.code));
+    setShowCheckout(false);
+    setActiveChatId(buyerId);
+    setChatRole("buyer");
+    setView("chat");
+  }
+
+  function sendMessage(chatId, sender, text) {
+    setChats((prev) => ({ ...prev, [chatId]: [...(prev[chatId] || []), { sender, text }] }));
+  }
+
+  function openBuyerChat() {
+    setActiveChatId(buyerId);
+    setChatRole("buyer");
+    setView("chat");
+  }
+
+  const cartCount = cart.reduce((s, i) => s + i.qty, 0);
+  const sellerChatOrder = activeChatId ? [...orders].reverse().find((o) => o.buyerId === activeChatId) : null;
+  const chatTitle = chatRole === "buyer"
+    ? "Chat con el vendedor"
+    : sellerChatOrder ? `${sellerChatOrder.buyer.nombre} ${sellerChatOrder.buyer.apellido}` : "Comprador";
+
+  return (
+    <div className="w-full min-h-screen font-sans" style={{ fontFamily: "'Segoe UI', system-ui, sans-serif" }}>
+      {view === "splash" && <Splash onDone={() => setView("role")} />}
+      {view === "role" && <RoleSwitcher onPick={(r) => setView(r === "buyer" ? "buyerFlags" : "sellerLogin")} />}
+
+      {view === "buyerFlags" && (
+        <Banderoteca title="Elige tu bandera" onBack={() => setView("role")}
+          onSelect={(c) => { setCountry(c); setView("countryWelcome"); }}
+          onOpenChat={openBuyerChat} products={products} />
+      )}
+
+      {view === "countryWelcome" && country && (
+        <CountryWelcome country={country} onContinue={() => setView("catalog")} />
+      )}
+
+      {view === "catalog" && country && (
+        <>
+          <Catalog country={country} products={products} cartCount={cartCount}
+            onBack={() => setView("buyerFlags")} onOpenCart={() => setShowCart(true)}
+            onAddToCart={addToCart} onOpenChat={openBuyerChat} />
+          {showCart && (
+            <CartPanel cart={cart.filter((i) => i.countryCode === country.code)} onClose={() => setShowCart(false)}
+              onRemove={(idx) => setCart((prev) => prev.filter((_, i) => i !== idx))}
+              onCheckout={() => { setShowCart(false); setShowCheckout(true); }} />
+          )}
+          {showCheckout && (
+            <CheckoutForm cart={cart.filter((i) => i.countryCode === country.code)}
+              onCancel={() => setShowCheckout(false)} onSubmit={submitOrder} />
+          )}
+        </>
+      )}
+
+      {view === "chat" && activeChatId && (
+        <ChatView title={chatTitle} role={chatRole} messages={chats[activeChatId] || []}
+          onSend={(text) => sendMessage(activeChatId, chatRole, text)}
+          onBack={() => setView(chatRole === "buyer" ? "buyerFlags" : "sellerDashboard")} />
+      )}
+
+      {view === "sellerLogin" && (
+        <SellerLogin onBack={() => setView("role")} onSuccess={() => setView("sellerDashboard")} />
+      )}
+
+      {view === "sellerDashboard" && (
+        <SellerDashboard products={products} setProducts={setProducts} orders={orders} chats={chats} traffic={traffic}
+          onLogout={() => setView("role")}
+          onOpenChat={(bId) => { setActiveChatId(bId); setChatRole("vendedor"); setView("chat"); }} />
+      )}
+    </div>
+  );
+}
